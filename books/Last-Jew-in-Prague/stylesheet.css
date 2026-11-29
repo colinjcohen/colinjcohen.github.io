@@ -119,6 +119,14 @@
 }
 .block_14 {
   display: block;
+  line-height: 1.5;
+  text-align: center;
+  text-indent: 0;
+  margin: 0;
+  padding: 0;
+}
+.block_15 {
+  display: block;
   font-family: serif;
   font-size: 0.75em;
   line-height: 1.5;
@@ -127,7 +135,7 @@
   margin: 12pt 0 0;
   padding: 0;
 }
-.block_15 {
+.block_16 {
   display: block;
   font-style: italic;
   line-height: 1.5;
@@ -136,17 +144,9 @@
   margin: 12pt 0 0;
   padding: 0;
 }
-.block_16 {
-  display: block;
-  line-height: 1.2;
-  text-indent: 0;
-  margin: 0;
-  padding: 0;
-}
 .block_17 {
   display: block;
-  line-height: 1.5;
-  text-align: center;
+  line-height: 1.2;
   text-indent: 0;
   margin: 0;
   padding: 0;
