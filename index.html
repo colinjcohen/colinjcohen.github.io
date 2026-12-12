@@ -803,6 +803,113 @@
     var atbw_minCfi = "epubcfi(/6/6[id13]!/4/2[id_Toc228463435]/1:0)";
     var atbw_fontSize;
     
+	function atbw_addResponsiveResize(rendition, container, delay = 150) {
+		let timer = null;
+		let lastW = 0;
+		let lastH = 0;
+
+		function refresh() {
+			const w = container.clientWidth;
+			const h = container.clientHeight;
+			if (!w || !h) return;                       // hidden or collapsed, skip
+			if (w === lastW && h === lastH) return;     // nothing actually changed
+			lastW = w;
+			lastH = h;
+
+			// Remember where the reader is, since pagination changes with size
+			const cfi = rendition.location && rendition.location.start
+				? rendition.location.start.cfi
+				: null;
+
+			rendition.resize(w, h, cfi);
+			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
+		}
+
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
+		});
+		observer.observe(container);
+
+		// Safety net for browsers that settle layout late after rotation
+		window.addEventListener('orientationchange', () => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 300);
+		});
+
+		return () => observer.disconnect();
+	}
+    atbw_addResponsiveResize(atbw_rendition, atbw);
+    
+	function atbw_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
+	  const state = { id: null, x: 0, y: 0, t: 0 };
+
+	  // Guarded version of rendition.prev(): blocks going back past minCfi
+	  function goPrev() {
+	    if (window.atbw_currentCfi && window.atbw_currentCfi !== atbw_minCfi)
+	      rendition.prev();
+	  }
+
+	  function onDown(e) {
+	    // Ignore secondary mouse buttons; allow touch/pen/primary mouse
+	    if (e.pointerType === 'mouse' && e.button !== 0) return;
+	    if (state.id !== null) return;          // ignore extra fingers
+	    state.id = e.pointerId;
+	    state.x = e.clientX;
+	    state.y = e.clientY;
+	    state.t = performance.now();
+	  }
+
+	  function onUp(e) {
+	    if (e.pointerId !== state.id) return;
+	    state.id = null;
+
+	    const dx = e.clientX - state.x;
+	    const dy = e.clientY - state.y;
+	    const dt = performance.now() - state.t;
+
+	    // Must be mostly horizontal, long enough, and quick enough
+	    if (dt > maxTime) return;
+	    if (Math.abs(dx) < threshold) return;
+	    if (Math.abs(dy) > Math.abs(dx) * maxOffAxis) return;
+
+	    dx < 0 ? rendition.next() : goPrev();
+	  }
+
+	  function onCancel(e) {
+	    if (e.pointerId === state.id) state.id = null;
+	  }
+
+	  // Trackpad two-finger swipe arrives as wheel events with deltaX
+	  let wheelLocked = false;
+	  function onWheel(e) {
+	    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;  // vertical scroll, ignore
+	    e.preventDefault();                                     // stop browser back/forward gesture
+	    if (wheelLocked || Math.abs(e.deltaX) < 20) return;
+
+	    wheelLocked = true;
+	    e.deltaX > 0 ? rendition.next() : goPrev();
+	    // Trackpads emit inertia events for ~500ms+; lock until they settle
+	    setTimeout(() => (wheelLocked = false), 500);
+	  }
+
+	  rendition.hooks.content.register((contents) => {
+	    const doc = contents.document;
+
+	    // Let the browser keep vertical scrolling but hand us horizontal movement
+	    doc.documentElement.style.touchAction = 'pan-y';
+	    // Prevent text selection from hijacking mouse drags
+	    doc.documentElement.style.userSelect = 'none';
+
+	    doc.addEventListener('pointerdown', onDown);
+	    doc.addEventListener('pointerup', onUp);
+	    doc.addEventListener('pointercancel', onCancel);
+	    doc.addEventListener('wheel', onWheel, { passive: false });
+	  });
+	}
+    
+    atbw_addSwipe(atbw_rendition);    
+    
     atbw_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     atbw_rendition.themes.override('font-weight', '500');
     
@@ -939,6 +1046,113 @@
     var ljip_minCfi = "epubcfi(/6/6[id160]!/4/4[id_Toc227591572]/2/1:0)";
     var ljip_fontSize;
     
+	function ljip_addResponsiveResize(rendition, container, delay = 150) {
+		let timer = null;
+		let lastW = 0;
+		let lastH = 0;
+
+		function refresh() {
+			const w = container.clientWidth;
+			const h = container.clientHeight;
+			if (!w || !h) return;                       // hidden or collapsed, skip
+			if (w === lastW && h === lastH) return;     // nothing actually changed
+			lastW = w;
+			lastH = h;
+
+			// Remember where the reader is, since pagination changes with size
+			const cfi = rendition.location && rendition.location.start
+				? rendition.location.start.cfi
+				: null;
+
+			rendition.resize(w, h, cfi);
+			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
+		}
+
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
+		});
+		observer.observe(container);
+
+		// Safety net for browsers that settle layout late after rotation
+		window.addEventListener('orientationchange', () => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 300);
+		});
+
+		return () => observer.disconnect();
+	}
+    ljip_addResponsiveResize(ljip_rendition, ljip);
+    
+	function ljip_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
+	  const state = { id: null, x: 0, y: 0, t: 0 };
+
+	  // Guarded version of rendition.prev(): blocks going back past minCfi
+	  function goPrev() {
+	    if (window.ljip_currentCfi && window.ljip_currentCfi !== ljip_minCfi)
+	      rendition.prev();
+	  }
+
+	  function onDown(e) {
+	    // Ignore secondary mouse buttons; allow touch/pen/primary mouse
+	    if (e.pointerType === 'mouse' && e.button !== 0) return;
+	    if (state.id !== null) return;          // ignore extra fingers
+	    state.id = e.pointerId;
+	    state.x = e.clientX;
+	    state.y = e.clientY;
+	    state.t = performance.now();
+	  }
+
+	  function onUp(e) {
+	    if (e.pointerId !== state.id) return;
+	    state.id = null;
+
+	    const dx = e.clientX - state.x;
+	    const dy = e.clientY - state.y;
+	    const dt = performance.now() - state.t;
+
+	    // Must be mostly horizontal, long enough, and quick enough
+	    if (dt > maxTime) return;
+	    if (Math.abs(dx) < threshold) return;
+	    if (Math.abs(dy) > Math.abs(dx) * maxOffAxis) return;
+
+	    dx < 0 ? rendition.next() : goPrev();
+	  }
+
+	  function onCancel(e) {
+	    if (e.pointerId === state.id) state.id = null;
+	  }
+
+	  // Trackpad two-finger swipe arrives as wheel events with deltaX
+	  let wheelLocked = false;
+	  function onWheel(e) {
+	    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;  // vertical scroll, ignore
+	    e.preventDefault();                                     // stop browser back/forward gesture
+	    if (wheelLocked || Math.abs(e.deltaX) < 20) return;
+
+	    wheelLocked = true;
+	    e.deltaX > 0 ? rendition.next() : goPrev();
+	    // Trackpads emit inertia events for ~500ms+; lock until they settle
+	    setTimeout(() => (wheelLocked = false), 500);
+	  }
+
+	  rendition.hooks.content.register((contents) => {
+	    const doc = contents.document;
+
+	    // Let the browser keep vertical scrolling but hand us horizontal movement
+	    doc.documentElement.style.touchAction = 'pan-y';
+	    // Prevent text selection from hijacking mouse drags
+	    doc.documentElement.style.userSelect = 'none';
+
+	    doc.addEventListener('pointerdown', onDown);
+	    doc.addEventListener('pointerup', onUp);
+	    doc.addEventListener('pointercancel', onCancel);
+	    doc.addEventListener('wheel', onWheel, { passive: false });
+	  });
+	}
+    
+    ljip_addSwipe(ljip_rendition);    
+    
     ljip_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     ljip_rendition.themes.override('font-weight', '500');
     
@@ -1044,6 +1258,113 @@
     });  
     var tcg_minCfi = "epubcfi(/6/6[id110]!/4/2[id_Toc228456259]/2[id_thefirstnight]/1:0)";
     var tcg_fontSize;
+    
+	function tcg_addResponsiveResize(rendition, container, delay = 150) {
+		let timer = null;
+		let lastW = 0;
+		let lastH = 0;
+
+		function refresh() {
+			const w = container.clientWidth;
+			const h = container.clientHeight;
+			if (!w || !h) return;                       // hidden or collapsed, skip
+			if (w === lastW && h === lastH) return;     // nothing actually changed
+			lastW = w;
+			lastH = h;
+
+			// Remember where the reader is, since pagination changes with size
+			const cfi = rendition.location && rendition.location.start
+				? rendition.location.start.cfi
+				: null;
+
+			rendition.resize(w, h, cfi);
+			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
+		}
+
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
+		});
+		observer.observe(container);
+
+		// Safety net for browsers that settle layout late after rotation
+		window.addEventListener('orientationchange', () => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 300);
+		});
+
+		return () => observer.disconnect();
+	}
+    tcg_addResponsiveResize(tcg_rendition, ljip);
+    
+	function tcg_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
+	  const state = { id: null, x: 0, y: 0, t: 0 };
+
+	  // Guarded version of rendition.prev(): blocks going back past minCfi
+	  function goPrev() {
+	    if (window.tcg_currentCfi && window.tcg_currentCfi !== tcg_minCfi)
+	      rendition.prev();
+	  }
+
+	  function onDown(e) {
+	    // Ignore secondary mouse buttons; allow touch/pen/primary mouse
+	    if (e.pointerType === 'mouse' && e.button !== 0) return;
+	    if (state.id !== null) return;          // ignore extra fingers
+	    state.id = e.pointerId;
+	    state.x = e.clientX;
+	    state.y = e.clientY;
+	    state.t = performance.now();
+	  }
+
+	  function onUp(e) {
+	    if (e.pointerId !== state.id) return;
+	    state.id = null;
+
+	    const dx = e.clientX - state.x;
+	    const dy = e.clientY - state.y;
+	    const dt = performance.now() - state.t;
+
+	    // Must be mostly horizontal, long enough, and quick enough
+	    if (dt > maxTime) return;
+	    if (Math.abs(dx) < threshold) return;
+	    if (Math.abs(dy) > Math.abs(dx) * maxOffAxis) return;
+
+	    dx < 0 ? rendition.next() : goPrev();
+	  }
+
+	  function onCancel(e) {
+	    if (e.pointerId === state.id) state.id = null;
+	  }
+
+	  // Trackpad two-finger swipe arrives as wheel events with deltaX
+	  let wheelLocked = false;
+	  function onWheel(e) {
+	    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;  // vertical scroll, ignore
+	    e.preventDefault();                                     // stop browser back/forward gesture
+	    if (wheelLocked || Math.abs(e.deltaX) < 20) return;
+
+	    wheelLocked = true;
+	    e.deltaX > 0 ? rendition.next() : goPrev();
+	    // Trackpads emit inertia events for ~500ms+; lock until they settle
+	    setTimeout(() => (wheelLocked = false), 500);
+	  }
+
+	  rendition.hooks.content.register((contents) => {
+	    const doc = contents.document;
+
+	    // Let the browser keep vertical scrolling but hand us horizontal movement
+	    doc.documentElement.style.touchAction = 'pan-y';
+	    // Prevent text selection from hijacking mouse drags
+	    doc.documentElement.style.userSelect = 'none';
+
+	    doc.addEventListener('pointerdown', onDown);
+	    doc.addEventListener('pointerup', onUp);
+	    doc.addEventListener('pointercancel', onCancel);
+	    doc.addEventListener('wheel', onWheel, { passive: false });
+	  });
+	}
+    
+    tcg_addSwipe(tcg_rendition);    
     
     tcg_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     tcg_rendition.themes.override('font-weight', '500');
