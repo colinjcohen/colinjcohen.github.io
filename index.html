@@ -804,12 +804,14 @@
     var atbw_minCfi = "epubcfi(/6/6[id13]!/4/2[id_Toc228463435]/1:0)";
     var atbw_fontSize;
     
-	function atbw_addResponsiveResize(rendition, container, delay = 150) {
+	function addResponsiveResize(rendition, container, delay = 150) {
 		let timer = null;
-		let lastW = 0;
-		let lastH = 0;
+		// Seed with the current size so the observer's initial callback is ignored
+		let lastW = container.clientWidth;
+		let lastH = container.clientHeight;
 
 		function refresh() {
+			if (!rendition.location) return;            // first page not displayed yet
 			const w = container.clientWidth;
 			const h = container.clientHeight;
 			if (!w || !h) return;                       // hidden or collapsed, skip
@@ -817,13 +819,9 @@
 			lastW = w;
 			lastH = h;
 
-			// Remember where the reader is, since pagination changes with size
-			const cfi = rendition.location && rendition.location.start
-				? rendition.location.start.cfi
-				: null;
-
+			// Pass the current location so the reader stays on the same passage
+			const cfi = rendition.location.start ? rendition.location.start.cfi : null;
 			rendition.resize(w, h, cfi);
-			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
 		}
 
 		const observer = new ResizeObserver(() => {
@@ -840,7 +838,6 @@
 
 		return () => observer.disconnect();
 	}
-    atbw_addResponsiveResize(atbw_rendition, atbw);
     
 	function atbw_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
 		const state = { id: null, x: 0, y: 0, t: 0 };
@@ -945,26 +942,27 @@
 
 			doc.addEventListener('wheel', onWheel, { passive: false });
 		});
-	}
-    
+	}    
     atbw_addSwipe(atbw_rendition);    
-    
+        
     atbw_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     atbw_rendition.themes.override('font-weight', '500');
     
     atbw_book.ready.then(function(){
         var atbw_savedCfi = localStorage.getItem(atbw_book.key() + '-cfi');
-        var atbw_displayed = atbw_rendition.display(atbw_savedCfi || "index_split_001.html");    
+        var atbw_displayed = atbw_rendition.display(atbw_savedCfi || "index_split_001.html").then(function () {
+            addResponsiveResize(atbw_rendition, atbw);
+        });    
         
         atbw_fontSize = Number(localStorage.getItem(atbw_book.key() + '-fontSize') || 130);
         atbw_rendition.themes.fontSize(`${atbw_fontSize}%`);
         
         atbw_rendition.themes.default({
-            'body': {
+            'html, body, body *': {
                 '-webkit-user-select': 'none',
                 '-moz-user-select': 'none',
                 '-ms-user-select': 'none',
-                'user-select': 'none'
+                'user-select': 'none',
             }
         });    
     });
@@ -1085,44 +1083,6 @@
     var ljip_minCfi = "epubcfi(/6/6[id160]!/4/4[id_Toc227591572]/2/1:0)";
     var ljip_fontSize;
     
-	function ljip_addResponsiveResize(rendition, container, delay = 150) {
-		let timer = null;
-		let lastW = 0;
-		let lastH = 0;
-
-		function refresh() {
-			const w = container.clientWidth;
-			const h = container.clientHeight;
-			if (!w || !h) return;                       // hidden or collapsed, skip
-			if (w === lastW && h === lastH) return;     // nothing actually changed
-			lastW = w;
-			lastH = h;
-
-			// Remember where the reader is, since pagination changes with size
-			const cfi = rendition.location && rendition.location.start
-				? rendition.location.start.cfi
-				: null;
-
-			rendition.resize(w, h, cfi);
-			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
-		}
-
-		const observer = new ResizeObserver(() => {
-			clearTimeout(timer);
-			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
-		});
-		observer.observe(container);
-
-		// Safety net for browsers that settle layout late after rotation
-		window.addEventListener('orientationchange', () => {
-			clearTimeout(timer);
-			timer = setTimeout(refresh, 300);
-		});
-
-		return () => observer.disconnect();
-	}
-    ljip_addResponsiveResize(ljip_rendition, ljip);
-    
 	function ljip_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
 		const state = { id: null, x: 0, y: 0, t: 0 };
 
@@ -1235,7 +1195,9 @@
     
     ljip_book.ready.then(function(){
         var ljip_savedCfi = localStorage.getItem(ljip_book.key() + '-cfi');
-        var ljip_displayed = ljip_rendition.display(ljip_savedCfi || "index_split_001.html");    
+        var ljip_displayed = ljip_rendition.display(ljip_savedCfi || "index_split_001.html").then(function () {
+            addResponsiveResize(ljip_rendition, ljip);
+        });        
         
         ljip_fontSize = Number(localStorage.getItem(ljip_book.key() + '-fontSize') || 130);
         ljip_rendition.themes.fontSize(`${ljip_fontSize}%`);
@@ -1335,44 +1297,6 @@
     });  
     var tcg_minCfi = "epubcfi(/6/6[id110]!/4/2[id_Toc228456259]/2[id_thefirstnight]/1:0)";
     var tcg_fontSize;
-    
-	function tcg_addResponsiveResize(rendition, container, delay = 150) {
-		let timer = null;
-		let lastW = 0;
-		let lastH = 0;
-
-		function refresh() {
-			const w = container.clientWidth;
-			const h = container.clientHeight;
-			if (!w || !h) return;                       // hidden or collapsed, skip
-			if (w === lastW && h === lastH) return;     // nothing actually changed
-			lastW = w;
-			lastH = h;
-
-			// Remember where the reader is, since pagination changes with size
-			const cfi = rendition.location && rendition.location.start
-				? rendition.location.start.cfi
-				: null;
-
-			rendition.resize(w, h, cfi);
-			if (cfi) rendition.display(cfi);            // re-anchor to the same spot
-		}
-
-		const observer = new ResizeObserver(() => {
-			clearTimeout(timer);
-			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
-		});
-		observer.observe(container);
-
-		// Safety net for browsers that settle layout late after rotation
-		window.addEventListener('orientationchange', () => {
-			clearTimeout(timer);
-			timer = setTimeout(refresh, 300);
-		});
-
-		return () => observer.disconnect();
-	}
-    tcg_addResponsiveResize(tcg_rendition, ljip);
     
 	function tcg_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
 		const state = { id: null, x: 0, y: 0, t: 0 };
@@ -1486,7 +1410,9 @@
     
     tcg_book.ready.then(function(){
         var tcg_savedCfi = localStorage.getItem(tcg_book.key() + '-cfi');
-        var tcg_displayed = tcg_rendition.display(tcg_savedCfi || "index_split_001.html");    
+        var tcg_displayed = tcg_rendition.display(tcg_savedCfi || "index_split_001.html").then(function () {
+            addResponsiveResize(tcg_rendition, tcg);
+        });    
         
         tcg_displayed.then(function(renderer){
             document.getElementById("loading-dialog").style.display = "none";
