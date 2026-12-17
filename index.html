@@ -777,7 +777,7 @@
 <small><center>&copy; Copyright 2022-26 by <a href="mailto:colinjcohen@icloud.com">Colin J Cohen</a>. All rights reserved.</center></small>
 <p></p>
 <script src="books/epub.min.js"></script>
-<script>
+<!--script>
     var win_pos;
     
     document.addEventListener('fullscreenchange', () => {
@@ -786,6 +786,89 @@
             window.scrollTo(0, win_pos);
         }
     });   
+</script-->
+<script>
+	function addAutoHideCursor(rendition, container, delay = 2500, minMove = 3) {
+		const CLASS = 'cursor-hidden';
+		const CSS = '.' + CLASS + ', .' + CLASS + ' * { cursor: none !important; }';
+		let hidden = false;
+		let timer = null;
+		let lastX = null;
+		let lastY = null;
+
+		function addStyle(doc) {
+			const style = doc.createElement('style');
+			style.textContent = CSS;
+			(doc.head || doc.documentElement).appendChild(style);
+		}
+
+		function applyTo(el) {
+			el.classList.toggle(CLASS, hidden);
+		}
+
+		function setHidden(value) {
+			if (hidden === value) return;
+			hidden = value;
+			applyTo(container);
+			// Contents of the sections currently loaded (no stale iframes to leak)
+			rendition.getContents().forEach((c) => applyTo(c.document.documentElement));
+		}
+
+		function schedule() {
+			clearTimeout(timer);
+			timer = setTimeout(() => setHidden(true), delay);
+		}
+
+		function onMove(e) {
+			if (e.pointerType && e.pointerType !== 'mouse') return;   // touch/pen have no cursor
+			// screenX/Y are consistent between the page and the iframe, unlike clientX/Y.
+			// Ignore tiny jitter and the synthetic moves some browsers fire when the cursor hides.
+			if (lastX !== null
+				&& Math.abs(e.screenX - lastX) < minMove
+				&& Math.abs(e.screenY - lastY) < minMove) return;
+			lastX = e.screenX;
+			lastY = e.screenY;
+			setHidden(false);
+			schedule();
+		}
+
+		function onDown(e) {
+			if (e.pointerType && e.pointerType !== 'mouse') return;
+			setHidden(false);
+			schedule();
+		}
+
+		function onKey() {
+			// Hide right away when the user turns pages with the keyboard
+			clearTimeout(timer);
+			setHidden(true);
+		}
+
+		// Host page
+		addStyle(document);
+		container.addEventListener('pointermove', onMove);
+		container.addEventListener('pointerdown', onDown);
+		document.addEventListener('keydown', onKey);
+
+		// Inside each book section
+		rendition.hooks.content.register((contents) => {
+			const doc = contents.document;
+			addStyle(doc);
+			applyTo(doc.documentElement);       // keep the current state on newly loaded sections
+			doc.addEventListener('pointermove', onMove);
+			doc.addEventListener('pointerdown', onDown);
+			doc.addEventListener('keydown', onKey);
+		});
+
+		schedule();
+
+		return () => {
+			clearTimeout(timer);
+			container.removeEventListener('pointermove', onMove);
+			container.removeEventListener('pointerdown', onDown);
+			document.removeEventListener('keydown', onKey);
+		};
+	}
 </script>
 <script>    
     const atbw_container = document.getElementById("atbw");
@@ -804,7 +887,7 @@
     var atbw_minCfi = "epubcfi(/6/6[id13]!/4/2[id_Toc228463435]/1:0)";
     var atbw_fontSize;
     
-	function addResponsiveResize(rendition, container, delay = 150) {
+	function atbw_addResponsiveResize(rendition, container, delay = 150) {
 		let timer = null;
 		// Seed with the current size so the observer's initial callback is ignored
 		let lastW = container.clientWidth;
@@ -943,7 +1026,9 @@
 			doc.addEventListener('wheel', onWheel, { passive: false });
 		});
 	}    
-    atbw_addSwipe(atbw_rendition);    
+    atbw_addSwipe(atbw_rendition);  
+    
+    addAutoHideCursor(atbw_rendition, atbw_container);
         
     atbw_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     atbw_rendition.themes.override('font-weight', '500');
@@ -951,7 +1036,7 @@
     atbw_book.ready.then(function(){
         var atbw_savedCfi = localStorage.getItem(atbw_book.key() + '-cfi');
         var atbw_displayed = atbw_rendition.display(atbw_savedCfi || "index_split_001.html").then(function () {
-            addResponsiveResize(atbw_rendition, atbw);
+            atbw_addResponsiveResize(atbw_rendition, atbw_container);
         });    
         
         atbw_fontSize = Number(localStorage.getItem(atbw_book.key() + '-fontSize') || 130);
@@ -1083,6 +1168,41 @@
     var ljip_minCfi = "epubcfi(/6/6[id160]!/4/4[id_Toc227591572]/2/1:0)";
     var ljip_fontSize;
     
+	function ljip_addResponsiveResize(rendition, container, delay = 150) {
+		let timer = null;
+		// Seed with the current size so the observer's initial callback is ignored
+		let lastW = container.clientWidth;
+		let lastH = container.clientHeight;
+
+		function refresh() {
+			if (!rendition.location) return;            // first page not displayed yet
+			const w = container.clientWidth;
+			const h = container.clientHeight;
+			if (!w || !h) return;                       // hidden or collapsed, skip
+			if (w === lastW && h === lastH) return;     // nothing actually changed
+			lastW = w;
+			lastH = h;
+
+			// Pass the current location so the reader stays on the same passage
+			const cfi = rendition.location.start ? rendition.location.start.cfi : null;
+			rendition.resize(w, h, cfi);
+		}
+
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
+		});
+		observer.observe(container);
+
+		// Safety net for browsers that settle layout late after rotation
+		window.addEventListener('orientationchange', () => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 300);
+		});
+
+		return () => observer.disconnect();
+	}
+    
 	function ljip_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
 		const state = { id: null, x: 0, y: 0, t: 0 };
 
@@ -1190,13 +1310,15 @@
     
     ljip_addSwipe(ljip_rendition);    
     
+    addAutoHideCursor(ljip_rendition, ljip_container);
+    
     ljip_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     ljip_rendition.themes.override('font-weight', '500');
     
     ljip_book.ready.then(function(){
         var ljip_savedCfi = localStorage.getItem(ljip_book.key() + '-cfi');
         var ljip_displayed = ljip_rendition.display(ljip_savedCfi || "index_split_001.html").then(function () {
-            addResponsiveResize(ljip_rendition, ljip);
+            ljip_addResponsiveResize(ljip_rendition, ljip_container);
         });        
         
         ljip_fontSize = Number(localStorage.getItem(ljip_book.key() + '-fontSize') || 130);
@@ -1297,6 +1419,41 @@
     });  
     var tcg_minCfi = "epubcfi(/6/6[id110]!/4/2[id_Toc228456259]/2[id_thefirstnight]/1:0)";
     var tcg_fontSize;
+    
+	function tcg_addResponsiveResize(rendition, container, delay = 150) {
+		let timer = null;
+		// Seed with the current size so the observer's initial callback is ignored
+		let lastW = container.clientWidth;
+		let lastH = container.clientHeight;
+
+		function refresh() {
+			if (!rendition.location) return;            // first page not displayed yet
+			const w = container.clientWidth;
+			const h = container.clientHeight;
+			if (!w || !h) return;                       // hidden or collapsed, skip
+			if (w === lastW && h === lastH) return;     // nothing actually changed
+			lastW = w;
+			lastH = h;
+
+			// Pass the current location so the reader stays on the same passage
+			const cfi = rendition.location.start ? rendition.location.start.cfi : null;
+			rendition.resize(w, h, cfi);
+		}
+
+		const observer = new ResizeObserver(() => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, delay);         // debounce rotation/animation bursts
+		});
+		observer.observe(container);
+
+		// Safety net for browsers that settle layout late after rotation
+		window.addEventListener('orientationchange', () => {
+			clearTimeout(timer);
+			timer = setTimeout(refresh, 300);
+		});
+
+		return () => observer.disconnect();
+	}
     
 	function tcg_addSwipe(rendition, { threshold = 50, maxTime = 600, maxOffAxis = 0.6 } = {}) {
 		const state = { id: null, x: 0, y: 0, t: 0 };
@@ -1403,15 +1560,17 @@
 		});
 	}
     
-    tcg_addSwipe(tcg_rendition);    
+    tcg_addSwipe(tcg_rendition);  
     
+    addAutoHideCursor(tcg_rendition, tcg_container);
+        
     tcg_rendition.themes.override('font-family', '"Helvetica Neue", Helvetica, "Open Sans", Arial, sans-serif');
     tcg_rendition.themes.override('font-weight', '500');
     
     tcg_book.ready.then(function(){
         var tcg_savedCfi = localStorage.getItem(tcg_book.key() + '-cfi');
         var tcg_displayed = tcg_rendition.display(tcg_savedCfi || "index_split_001.html").then(function () {
-            addResponsiveResize(tcg_rendition, tcg);
+            tcg_addResponsiveResize(tcg_rendition, tcg_container);
         });    
         
         tcg_displayed.then(function(renderer){
